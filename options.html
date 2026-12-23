@@ -3,20 +3,40 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本地双语翻译设置</title><link rel="stylesheet" href="options.css"></head>
 <body>
   <main>
-    <header><span>译</span><div><h1>本地双语翻译</h1><p>本地运行 · 隐私优先 · 中英对照</p></div></header>
+    <header><span>译</span><div><h1>本地双语翻译</h1><p>本机、局域网或第三方 · 中英对照</p></div></header>
     <section>
-      <h2>本地模型</h2>
-      <label>Ollama 地址<input id="endpoint" type="url" spellcheck="false"></label>
-      <label>模型名称<input id="model" type="text" spellcheck="false"><small>推荐极速：qwen3:0.6b；更好质量：qwen3:1.7b</small></label>
+      <h2>翻译模型</h2>
+      <label>当前服务<select id="provider"><option value="">本机或局域网</option></select></label>
+      <div id="external" hidden>
+        <div class="grid">
+          <label>配置名称<input type="text" id="providerName" placeholder="例如：我的翻译服务"></label>
+          <label>模型 ID<input type="text" id="remoteModel" spellcheck="false" placeholder="服务商提供的模型 ID"></label>
+        </div>
+        <label>API 基础地址<input id="remoteEndpoint" type="url" spellcheck="false" placeholder="https://api.example.com/v1"><small>支持 HTTPS Chat Completions，可粘贴完整的 /chat/completions 地址。</small></label>
+        <label>API Key<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴密钥，不含 Bearer"><small id="keyHint">密钥仅保存在本机 Chrome 扩展存储中，不随 Chrome 同步，未单独加密。</small></label>
+        <label class="check"><input id="stream" type="checkbox" checked>流式返回译文（服务不支持时可关闭）</label>
+        <div class="actions"><button id="testExternal" class="ghost">测试翻译</button><button id="deleteProvider" class="ghost">删除配置</button><span id="externalResult"></span></div>
+        <p>测试仅发送 “Good morning.”。保存后，手动翻译、网站自动翻译和停留补译会将对应网页文字发给所选服务，可能产生费用。</p>
+      </div>
+      <div id="local">
+      <button id="lanPreset" class="ghost">填入局域网模型 · qwen4-35b-a3b</button>
+      <label>服务地址<input id="endpoint" type="url" spellcheck="false"><small>OpenAI 兼容接口以 /v1 结尾，Ollama 填根地址。待翻译文本会发送到所填地址，请仅使用可信网络。</small></label>
+      <label>模型名称<input id="model" type="text" spellcheck="false"><small>请填写服务返回的完整模型名称。</small></label>
       <div class="actions"><button id="test" class="ghost">测试连接</button><span id="testResult"></span></div>
+      </div>
     </section>
     <section>
       <h2>速度与行为</h2>
       <div class="grid">
         <label>每批段落数<input id="batchSize" type="number" min="1" max="32"></label>
-        <label>并发请求数<input id="concurrency" type="number" min="1" max="4"></label>
+        <label>手动并发数<input id="concurrency" type="number" min="1" max="4"></label>
       </div>
-      <p>默认 8 段、并发 1。首批最多 2 段，后续按文本长度自动缩小批次；每段生成后立即显示。并发为所有标签页共享上限，增大不一定更快。模型使用后保留 30 分钟。</p>
+      <label class="check"><input type="checkbox" id="autoSlots">自动匹配局域网 llama.cpp 并发数</label>
+      <p>对 192.0.2.10:8080 生效，最多同时处理 4 批，探测失败时使用 1。其他服务使用手动并发数。译文按段落顺序显示。<span id="slots"></span></p>
+      <label class="check"><input type="checkbox" id="idleFill">停止滚动 1.5 秒后补译当前页其余内容</label>
+      <p>开启翻译后，当前标签页已加载的屏外文字也会发给所选模型。滚动时优先翻译可见区域，切换标签页后暂停。</p>
+      <p>译文在本机保留最多 7 天，最多 3000 条，按容量提前淘汰。无痕标签页不读写缓存。</p>
+      <div class="actions"><button id="clearCache" class="ghost">清空翻译缓存</button><span id="cacheResult"></span></div>
       <label class="check"><input id="autoTranslate" type="checkbox">打开英文网页后自动翻译</label>
       <label>指定网站自动翻译
         <textarea id="autoDomains" rows="5" placeholder="每行一个域名，例如：&#10;bbc.com&#10;nytimes.com"></textarea>
@@ -32,13 +52,15 @@
       </label>
     </section>
     <section class="guide">
-      <h2>首次安装本地模型</h2>
+      <h2>局域网连接</h2>
+      <p>点击「填入局域网模型」后测试连接，再保存设置。llama.cpp 示例地址为 <code>http://192.0.2.10:8080/v1</code>。请按 README 将示例地址替换为自己的服务器地址。这是 HTTP 明文连接，请勿翻译敏感内容。</p>
+      <h2>本机 Ollama 设置</h2>
       <ol><li>安装并打开 Ollama。</li><li>在“终端”运行：<code>ollama pull qwen3:0.6b</code></li><li>回到这里点击“测试连接”。</li></ol>
-      <p>若出现 HTTP 403，请复制下面的专属命令到终端执行。它只授权当前这个插件：</p>
+      <p>若出现 HTTP 403，请复制下面的专属命令到终端执行。如已有其他来源，请保留原值并追加此扩展来源。</p>
       <div class="command"><code id="originCommand"></code><button id="copyCommand" class="ghost">复制</button></div>
       <p>执行后，从菜单栏彻底退出 Ollama，再重新打开，然后点击“测试连接”。</p>
     </section>
     <div class="savebar"><button id="save">保存设置</button><span id="saveResult"></span></div>
-  </main><script src="options.js"></script>
+  </main><script src="providers.js"></script><script src="options.js"></script>
 </body>
 </html>

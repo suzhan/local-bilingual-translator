@@ -1,12 +1,21 @@
-# Local Bilingual Translator / 本地双语翻译 v0.5.0
+# Local Bilingual Translator / 本地双语翻译 v0.11.2
 
 [中文](#中文说明) · [English](#english)
 
-A fast, privacy-first Chrome extension that translates English webpages into readable English–Chinese bilingual layouts with a local Ollama model on macOS.
+A fast, privacy-first Chrome extension that translates English webpages into readable English–Chinese bilingual layouts using Ollama, llama.cpp or a compatible Chat Completions service.
 
-一个快速、隐私优先的 Chrome 扩展，使用 macOS 本机 Ollama 模型，将英文网页排版为易读的中英双语页面。
+一个快速、隐私优先的 Chrome 扩展，支持 Ollama、llama.cpp 和第三方 OpenAI 兼容服务，将英文网页排版为易读的中英双语页面。
 
 ---
+
+## v0.11.2 · 服务与隐私 / Providers and privacy
+
+- 默认使用本机 Ollama。使用局域网预设前，请将源码和清单中的示例地址 `192.0.2.10` 替换为实际服务地址，包括 `content.js` 中转义的地址，然后重新加载扩展。请勿把含个人配置的副本提交到公开仓库。
+- 在设置中选择「添加 OpenAI 兼容服务」，填写 HTTPS 基础地址、模型 ID 和密钥。测试会发送一句示例英文。密钥仅在本机扩展存储中保存，未单独加密。
+- 启动翻译后，默认停留 1.5 秒会补译本页已加载的屏外内容。使用付费服务时可在设置中关闭。译文在本机缓存最多 7 天，最多 3000 条，可手动清空。
+- Ollama is the default. For the LAN preset, replace the documentation address `192.0.2.10` in the manifest and source files, including the escaped pattern in `content.js`, then reload the extension.
+- Third-party Chat Completions profiles require an HTTPS base URL, model ID and API key. Keys stay in extension-local storage without additional encryption. The test sends one sample sentence.
+- Once translation starts, idle translation includes loaded offscreen text after 1.5 seconds by default. Disable it in settings to limit usage. Clear the local translation cache in settings (up to 3,000 entries, seven-day expiry).
 
 ## 中文说明
 
@@ -16,14 +25,14 @@ A fast, privacy-first Chrome extension that translates English webpages into rea
 - 流式显示完整段落：首批最多两段，不必等待整批翻译结束。
 - 自动模式优先翻译视口附近内容，滚动时继续处理动态内容。
 - 支持深色、浅色及混合背景，逐段计算文字对比度。
-- 文本去重和会话缓存；缓存按 Ollama 地址、模型和温度隔离。
+- 文本去重和本机缓存，按服务地址、模型和温度隔离。
 - 所有标签页共享请求队列，支持取消、超时、格式校验和失败拆分重试。
 - 弹窗可将当前网站加入或移出自动翻译名单。
 - 支持三类网站规则：
   - 自动翻译名单：进入该域名下任意页面后自动翻译。
   - 不自动翻译名单：不自动处理，但仍可手动翻译。
   - 不使用插件名单：完全禁止该网站使用插件，优先级最高。
-- 无云端 API Key，网页文字只发送到本机 Ollama。
+- 默认使用本机 Ollama。启用第三方服务后，待译文字将发送至该服务。
 
 ### 1. 安装 Ollama 和模型
 
@@ -73,6 +82,8 @@ launchctl setenv OLLAMA_ORIGINS "chrome-extension://*"
 
 ### 5. 性能设置
 
+v0.6.0 先查询整组待译文本的缓存，命中的段落直接显示，不再等待前面的模型任务。视口观察器为滚动维护附近段落索引；持续滚动和动态更新不会无限推迟翻译，滚动到新位置后优先处理新视口。JSON 解析器逐字符向前扫描，避免长译文在每次收到片段时重复解析。v0.6.1 扩展了候选文本扫描范围，覆盖文档站常见的 `div`、`span`、链接、按钮和卡片标题，并支持单词导航标签。
+
 默认每批最多 8 段、全局并发 1。首批最多 2 段，后续批次还会受字符预算限制。提高并发不一定更快，尤其当 Ollama 本身只允许一个并行请求时。模型会保持加载 30 分钟以减少重复冷启动。
 
 ### 6. 测试
@@ -82,6 +93,7 @@ launchctl setenv OLLAMA_ORIGINS "chrome-extension://*"
 ```bash
 node --test tests/*.test.cjs
 node tests/benchmark.cjs
+node tests/speed-benchmark.cjs
 ```
 
 使用其他模型测速：
@@ -119,14 +131,14 @@ python3 -m http.server 8765
 - Streams complete translated paragraphs as soon as available; the first batch contains at most two paragraphs.
 - Prioritizes content near the viewport and continues translating dynamic content while scrolling.
 - Calculates contrast per paragraph for dark, light, and mixed-background pages.
-- Deduplicates source text and keeps a session cache isolated by endpoint, model, and temperature.
+- Deduplicates source text and keeps a local cache isolated by endpoint, model, and temperature.
 - Uses a global request queue across tabs with cancellation, timeouts, final JSON validation, rollback, and split retries.
 - Adds or removes the current site from the auto-translate list directly from the popup.
 - Supports three domain policies:
   - Auto-translate: translate every page under the configured domain.
   - Never auto-translate: allow manual translation but disable automatic translation.
   - Disable extension: disable both manual and automatic translation for the domain; this has the highest priority.
-- Requires no cloud API key. Page text is sent only to the local Ollama service.
+- Local Ollama needs no API key. Selecting a third-party provider sends text to that provider.
 
 ### 1. Install Ollama and a model
 
@@ -176,6 +188,8 @@ Policy precedence: `Disable extension` > `Never auto-translate` > `Auto-translat
 
 ### 5. Performance settings
 
+v0.6.0 checks the candidate set for cached translations before inference, so cached paragraphs do not wait behind new model requests. An IntersectionObserver maintains nearby targets for scroll scans. Continuous page activity no longer indefinitely postpones translation, and automatic runs yield to the new viewport between batches. The incremental JSON parser uses a forward-only cursor to avoid rescanning long strings. v0.6.1 broadens candidate scanning to common documentation `div`, `span`, link, button, and card-title elements, including single-word navigation labels.
+
 The defaults are eight paragraphs per batch and one globally concurrent request. The first batch contains at most two paragraphs, and later batches are also limited by a character budget. Increasing concurrency may not improve speed when Ollama itself processes only one request at a time. The model is kept loaded for 30 minutes to reduce repeated cold starts.
 
 ### 6. Tests and benchmark
@@ -185,6 +199,7 @@ Node.js 20 or newer is required. No npm dependencies are needed:
 ```bash
 node --test tests/*.test.cjs
 node tests/benchmark.cjs
+node tests/speed-benchmark.cjs
 ```
 
 Benchmark another local model with:
@@ -216,7 +231,7 @@ Keep using the same extension directory, click **Reload** on `chrome://extension
 
 ## Project structure / 项目结构
 
-- `background.js` — Ollama streaming, global queue, session cache, cancellation, and timeouts.
+- `background.js` — Model streaming, global queue, local cache, cancellation, and timeouts.
 - `content.js` — webpage text detection, scheduling, DOM insertion, and contrast handling.
 - `translation-core.js` — shared batching, streaming JSON parsing, and cache-key helpers.
 - `popup.*` — toolbar controls and current-site auto-translate management.

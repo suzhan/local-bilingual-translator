@@ -20,6 +20,19 @@ test('first complete paragraph arrives before entire JSON document', () => {
   parser.push('{"translations":["首段", "未完'); assert.deepEqual(out, ['首段']);
   parser.push('成"]}'); assert.deepEqual(out, ['首段', '未完成']);
 });
+
+test('long fragmented strings keep a forward-only cursor', () => {
+  const expected = ('长段落\\"换行\n').repeat(1500);
+  const json = JSON.stringify({ translations: [expected] });
+  const out = []; const parser = new TranslationParser((i, value) => out.push(value));
+  let previous = 0;
+  for (const char of json) {
+    parser.push(char);
+    assert.ok(parser.pos >= previous);
+    previous = parser.pos;
+  }
+  assert.deepEqual(out, [expected]);
+});
 test('adaptive batches preserve all items with small first batch and bounded chars', () => {
   const input = Array.from({ length: 60 }, (_, i) => ({ text: 'x'.repeat(i % 3 ? 100 : 1800) }));
   for (const size of [1, 2, 8, 32]) {

@@ -2,6 +2,25 @@ const status = document.querySelector("#status");
 const progress = document.querySelector("#progress");
 const translateButton = document.querySelector("#translate");
 const autoSiteButton = document.querySelector("#autoSite");
+async function showDestination() {
+  const label = document.querySelector("#destination");
+  try {
+    const {providers} = await chrome.storage.local.get("providers");
+    const selected = providers?.list.find(item => item.id === providers.active);
+    const { endpoint, model } = selected || await chrome.storage.sync.get({ endpoint: "http://127.0.0.1:11434", model: "qwen3:0.6b" });
+    const url = new URL(endpoint);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    label.textContent = local ? `本机处理 · ${model}` : `文本发送至 ${url.host} · ${model}`;
+    label.style.overflowWrap = "anywhere";
+  } catch {
+    label.textContent = "请检查模型地址";
+  }
+}
+showDestination();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (changes.providers || (area === "sync" && (changes.endpoint || changes.model))) showDestination();
+});
+
 let currentHostname = "";
 let currentTabId = null;
 let currentSiteDisabled = false;

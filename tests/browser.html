@@ -10,11 +10,12 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const fixture = document.querySelector('#fixture');
 const messages = ev(); const changed = ev();
 chrome.runtime = { onMessage: messages, sendMessage: async () => {}, connect: () => {
-  requests++;
   const port = { onDisconnect: ev(), onMessage: ev() }; let closed = false;
   port.disconnect = () => { if (!closed) { closed = true; aborts++; port.onDisconnect.emit(); } };
   const send = message => { if (!closed) port.onMessage.emit(message); };
   port.postMessage = async message => {
+    if (message.type === 'lookup') { send({ type: 'done', metrics: {} }); return; }
+    requests++;
     const thisMode = mode;
     for (let index = 0; index < message.texts.length; index++) {
       await wait(40);

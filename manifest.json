@@ -1,16 +1,19 @@
 {
   "manifest_version": 3,
   "name": "本地双语翻译",
-  "version": "0.5.0",
-  "description": "使用 macOS 本地 Ollama 小模型，将英文网页排版为中英双语。",
+  "version": "0.11.2",
+  "description": "使用本机、局域网或第三方 OpenAI 兼容模型翻译英文网页。",
   "permissions": [
     "storage",
     "activeTab",
     "scripting"
   ],
+  "optional_host_permissions": ["https://*/*"],
   "host_permissions": [
     "http://127.0.0.1:11434/*",
-    "http://localhost:11434/*"
+    "http://localhost:11434/*",
+    "http://192.0.2.10:11434/*",
+    "http://192.0.2.10:8080/*"
   ],
   "background": {
     "service_worker": "background.js"

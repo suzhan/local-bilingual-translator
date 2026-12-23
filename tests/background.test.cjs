@@ -82,3 +82,40 @@ test('duplicate inputs within a batch use one model output and preserve index ma
   const req = app.request(['repeat text', 'repeat text']); await req.done();
   assert.deepEqual([...new Set(req.messages.filter(m => m.type === 'item').map(m => m.index))], [0, 1]);
 });
+
+test('cache lookup bypasses a blocked inference queue and does not generate misses', async () => {
+  let calls = 0;
+  const app = setup(async (url, options) => {
+    calls++;
+    if (calls === 1) return stream(answer(['缓存译文']));
+    return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
+  });
+  await app.request(['cached paragraph']).done();
+  const blocked = app.request(['uncached headline']);
+  await waitFor(() => calls === 2);
+  try {
+    const lookup = app.request(['missing paragraph', 'cached paragraph'], 'lookup');
+    assert.equal((await lookup.done()).type, 'done');
+    assert.equal(calls, 2);
+    assert.deepEqual(lookup.messages.filter(m => m.type === 'item').map(m => [m.index, m.text]), [[1, '缓存译文']]);
+  } finally { blocked.cancel(); }
+});
+test('wrong digits retry only affected item and never paint the bad value',async()=>{
+  const calls=[];
+  const app=setup(async(url,opts)=>{
+    calls.push(JSON.parse(JSON.parse(opts.body).messages[1].content));
+    return stream(answer(calls.length===1?['上涨了50%','正文']:['上涨了5%']));
+  });
+  const job=app.request(['Up 5%','Body text']);await job.done();
+  assert.deepEqual(calls,[['Up 5%','Body text'],['Up 5%']]);
+  assert.deepEqual(job.messages.filter(m=>m.type==='item').map(m=>m.text),['正文','上涨了5%']);
+});
+test('changed URL or code is rejected after one retry and not cached',async()=>{
+  let calls=0;
+  const app=setup(async()=>{calls++;return stream(answer(['请访问 https://wrong.example/ 并运行其他命令']))});
+  for(let i=0;i<2;i++){
+    const job=app.request(['Visit https://example.org/ and run `git status`']);await job.done();
+    assert.equal(job.messages.find(m=>m.type==='item').rejected,true);
+  }
+  assert.equal(calls,4);
+});
